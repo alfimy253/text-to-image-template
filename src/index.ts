@@ -207,7 +207,7 @@ function applyTheme(html: string, theme: string) {
 }
 
 export default {
-	async fetch(request, env, ctx: any) {
+	async fetch(request: Request, env: any, ctx: any) {
 
 		/*
 		 * The relay layer wraps the whole router:
@@ -1019,10 +1019,10 @@ async function handleRequest(request: any, env: any, ctx: any) {
 			"https://tts-api.netlify.app/";
 
 		async function putBlobStore(
-			env,
-			id,
-			bytes,
-			contentType
+			env: any,
+			id: string,
+			bytes: Uint8Array,
+			contentType: string
 		) {
 
 			const total =
@@ -1086,8 +1086,8 @@ async function handleRequest(request: any, env: any, ctx: any) {
 		}
 
 		async function getBlobStore(
-			env,
-			id
+			env: any,
+			id: string
 		) {
 
 			const idxRaw =
@@ -1161,7 +1161,7 @@ async function handleRequest(request: any, env: any, ctx: any) {
 
 		}
 
-		async function listRenderJobs(env) {
+		async function listRenderJobs(env: any) {
 
 			const list =
 				await env.KV_BINDING.list(
@@ -2362,7 +2362,7 @@ async function handleRequest(request: any, env: any, ctx: any) {
 					queued.payloadId
 				);
 
-			let payload =
+			let payload: any =
 				{};
 
 			if (data) {
@@ -2803,11 +2803,11 @@ async function handleRequest(request: any, env: any, ctx: any) {
 							: []
 					)
 					.map(
-						(u) =>
+						(u: unknown) =>
 							String(u || "").trim()
 					)
 					.filter(
-						(u) =>
+						(u: string) =>
 							u.length > 0
 					)
 					/* Session 331: the admin page accepts five backup Workers. */
@@ -3637,9 +3637,9 @@ async function handleRequest(request: any, env: any, ctx: any) {
 // JSON HELPER
 // =============================================================
 
-function json(data, status = 200, setCookie = null) {
+function json(data: unknown, status = 200, setCookie: string | null = null) {
 
-	const headers = {
+	const headers: Record<string, string> = {
 		"Content-Type":
 			"application/json"
 	};
@@ -4096,7 +4096,7 @@ async function authRepairUserRecord(
 }
 
 
-function authToHex(bytes) {
+function authToHex(bytes: Uint8Array) {
 
 	return Array.from(
 		bytes
@@ -4110,7 +4110,7 @@ function authToHex(bytes) {
 }
 
 
-function authFromHex(hex) {
+function authFromHex(hex: string) {
 
 	const out = new Uint8Array(
 		hex.length / 2
@@ -4130,8 +4130,8 @@ function authFromHex(hex) {
 
 
 async function authHashPassword(
-	password,
-	salt
+	password: string,
+	salt: Uint8Array
 ) {
 
 	const keyMaterial =
@@ -4172,8 +4172,8 @@ async function authHashPassword(
 
 
 function authSessionCookie(
-	token,
-	maxAge
+	token: string,
+	maxAge: number
 ) {
 
 	return (
@@ -5960,9 +5960,9 @@ async function appPageResponse(
 
 
 async function handleAuthApi(
-	request,
-	url,
-	env
+	request: Request,
+	url: URL,
+	env: any
 ) {
 
 	const path =
@@ -6268,7 +6268,7 @@ async function handleAuthApi(
 			request.method === "POST"
 		) {
 
-			const body =
+			const body: any =
 				await request.json().catch(
 					() => ({})
 				);
@@ -6570,7 +6570,7 @@ async function handleAuthApi(
 			request.method === "POST"
 		) {
 
-			const body =
+			const body: any =
 				await request.json().catch(
 					() => ({})
 				);

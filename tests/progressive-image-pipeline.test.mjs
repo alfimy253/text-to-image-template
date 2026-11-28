@@ -10,7 +10,7 @@ function pipeline() {
 	vm.runInContext(PROGRESSIVE_IMAGE_PIPELINE_JS, context);
 	return context.runProgressiveImagePipeline;
 }
-test("the browser's scene target matches the Worker's fixed 12-scene rule exactly", () => {
+test("the browser's scene target matches the Worker's fixed 14-scene rule exactly", () => {
 	const context = vm.createContext({});
 	vm.runInContext(PROGRESSIVE_IMAGE_PIPELINE_JS, context);
 	const script = (words) => Array.from({ length: words }, (_, i) => "word" + i).join(" ") + ".";
@@ -21,12 +21,12 @@ test("the browser's scene target matches the Worker's fixed 12-scene rule exactl
 		assert.equal(context.imageSceneTarget(text, 3), sceneCountForScript(text), "3-minute parity for " + words);
 		assert.equal(context.imageSceneTarget(text, 6), sceneCountForScript(text), "6-minute parity for " + words);
 	}
-	/* FINAL MEDIA CAP: no word-count brackets; every length plans 12 scenes. */
-	for (const [words, scenes] of [[130, 12], [131, 12], [240, 12], [241, 12], [500, 12], [501, 12]]) {
+	/* FINAL MEDIA CAP: no word-count brackets; every length plans 14 scenes. */
+	for (const [words, scenes] of [[130, 14], [131, 14], [240, 14], [241, 14], [500, 14], [501, 14]]) {
 		assert.equal(context.imageSceneTarget(script(words), 1), scenes, words + " words -> " + scenes + " scenes");
 	}
-	/* An empty script still plans the fixed 12, and SRT cue numbers/timestamps never count. */
-	assert.equal(context.imageSceneTarget("", 1), 12);
+	/* An empty script still plans the fixed 14, and SRT cue numbers/timestamps never count. */
+	assert.equal(context.imageSceneTarget("", 1), 14);
 	assert.equal(context.imageScriptWordCount("1\n00:00:01,000 --> 00:00:03,000\nHello there friend\n\n2\n00:00:04,000 --> 00:00:06,000\nGood bye"), 5);
 });
 
@@ -242,7 +242,7 @@ function req(batch, extra = {}) {
 		body: JSON.stringify({ topic: "forest", minutes: 1, style: "Documentary", batch, ...extra }) });
 }
 
-test("Worker batch is stateless, plans three of the fixed 12 stock scenes and preserves the frame guard", async () => {
+test("Worker batch is stateless, plans three of the fixed 14 stock scenes and preserves the frame guard", async () => {
 	const calls = [];
 	const env = { AI: { run: async (model, input) => {
 		calls.push({ model, input });
@@ -255,9 +255,9 @@ test("Worker batch is stateless, plans three of the fixed 12 stock scenes and pr
 	assert.equal(response.status, 200);
 	assert.equal(calls.length, 1, "one stateless planner call for the requested chunk");
 	assert.equal(data.count, 3);
-	assert.equal(data.expectedCount, 12);
+	assert.equal(data.expectedCount, 14);
 	assert.deepEqual(data.batch, { offset: 3, requested: 3, nextOffset: 6 });
-	assert.match(calls[0].input.prompt, /Requested slots of 12 total/);
+	assert.match(calls[0].input.prompt, /Requested slots of 14 total/);
 	assert.match(calls[0].input.prompt, /opening forest view/);
 	assert.equal(calls[0].input.max_tokens, 2048);
 	assert.ok(data.prompts.every((p) => p.startsWith("pixabay:") && p.length <= IMAGE_PROMPT_MAX_CHARS));
@@ -328,9 +328,12 @@ test("#279 a cancellation is never retried by the worker ladder", async () => {
 
 test("Worker rejects malformed or unbounded batch inputs before any inference", async () => {
 	const env = { AI: { run: async () => assert.fail("must not call AI") } };
+	const script = Array.from({ length: 40 }, (_, i) => "word" + i).join(" ") + ".";
 	for (const batch of [null, [], {}, { count: 4, offset: 0 }, { count: 0, offset: 0 },
-		{ count: 3, offset: 10 }, { count: 1, offset: -1 }, { count: 1, offset: 12 },
-		{ count: 3, offset: 0, attempt: 3 }, { count: "3", offset: 0 }]) {
-		assert.equal((await handleGenerateImagePrompts(req(batch), env, "primary")).status, 400);
+		{ count: 3, offset: 12 }, { count: 1, offset: -1 }, { count: 1, offset: 15 },
+		{ count: 3, offset: 0, attempt: 3 }, { count: "3", offset: 0 }, { count: 1, offset: 14 }]) {
+		const request = new Request("https://studio.test/api/image-prompts", { method: "POST",
+			body: JSON.stringify({ topic: "forest", minutes: 1, style: "Documentary", script, batch }) });
+		assert.equal((await handleGenerateImagePrompts(request, env, "primary")).status, 400, "batch " + JSON.stringify(batch));
 	}
 });

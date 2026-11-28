@@ -105,7 +105,7 @@ function memoryIndexedDB() {
 	};
 }
 
-async function openTimeline(savedTimeline = null) {
+async function openTimeline(savedTimeline = null, options = {}) {
 	const key = "edit-timeline-test";
 	const payload = {
 		version: 1,
@@ -115,7 +115,7 @@ async function openTimeline(savedTimeline = null) {
 		sourcePageId: "p_source_test",
 		targetPageId: "timeline-p_source_test-row-7",
 		basicSettings: { id: 7, title: "Garden story", script: "A quiet garden story", minutes: 1 },
-		timelineState: makeTimelineState()
+		timelineState: options.timelineState !== undefined ? options.timelineState : makeTimelineState()
 	};
 	const dom = new JSDOM(createHTML(), {
 		url: "https://studio.test/free?layout=timeline&pipelinePage=" + encodeURIComponent(payload.targetPageId) + "&projectEdit=" + encodeURIComponent(key),
@@ -138,6 +138,7 @@ async function openTimeline(savedTimeline = null) {
 		targetPageId: payload.targetPageId, vid: "p_source_test-row-7"
 	})) + "; Path=/; SameSite=Lax";
 	w.eval(APP_JS.replace("__PROMPTS_JSON__", "[]"));
+	if (options.beforeTimelineEval) options.beforeTimelineEval(w);
 	w.eval(TIMELINE_EDITOR_JS);
 	for (let i=0; i<100 && !w.__TIMELINE_EDITOR_STATE__; i++) await new Promise(r=>setTimeout(r,10));
 	return { dom, w, payload, previewContext };
@@ -1974,4 +1975,35 @@ test("the Quick Batch hand-back stores the timeline edit in localStorage and the
 	assert.equal(saved.projectId, "timeline-p_source_test-row-7");
 	assert.equal(saved.durationSec, state.durationSec);
 	assert.equal(saved.scenes.length, 12);
+});
+
+test("a blank hand-off timeline scaffolds the automatic plan's scene count (FINAL MEDIA CAP)", async (t) => {
+	/* No timelineState travelled with the hand-off, so the editor scaffolds
+	 * its default plan. The studio bundle (evaluated first, exactly like the
+	 * real page) exports window.__AUTO_MEDIA_TOTAL, and the scaffold must
+	 * follow that export instead of a private literal. */
+	const { dom, w } = await openTimeline(null, { timelineState: null });
+	t.after(() => dom.window.close());
+	assert.equal(w.__AUTO_MEDIA_TOTAL, 14, "the studio bundle exports the automatic plan's scene count");
+	const state = w.__TIMELINE_EDITOR_STATE__;
+	assert.equal(state.scenes.length, 14, "a blank timeline scaffolds fourteen scenes");
+	assert.equal(state.scenes[13].name, "Scene 14");
+	const media = state.tracks.find((track) => track.id === "background-media");
+	assert.equal(media.items.length, 14, "one pending media clip per scaffolded scene");
+});
+
+test("the default scaffold reads the exported scene count, and a saved timeline keeps its own", async (t) => {
+	/* Overriding the export before the timeline bundle evaluates proves the
+	 * scaffold reads window.__AUTO_MEDIA_TOTAL rather than a fixed list. */
+	const { dom, w } = await openTimeline(null, { timelineState: null, beforeTimelineEval(win) { win.__AUTO_MEDIA_TOTAL = 9; } });
+	t.after(() => dom.window.close());
+	assert.equal(w.__TIMELINE_EDITOR_STATE__.scenes.length, 9, "the export drives the scaffold's scene count");
+	dom.window.close();
+
+	/* Saved projects never see the default: their own scene list wins. */
+	const saved = makeTimelineState();
+	saved.projectId = "timeline-p_source_test-row-7";
+	const reopened = await openTimeline(saved);
+	t.after(() => reopened.dom.window.close());
+	assert.equal(reopened.w.__TIMELINE_EDITOR_STATE__.scenes.length, 12, "a saved timeline keeps its own scene count");
 });
