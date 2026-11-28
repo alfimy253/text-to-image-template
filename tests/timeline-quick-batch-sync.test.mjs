@@ -458,7 +458,7 @@ test("Req 3: all timeline slides, scenes, and projectDetail compose cleanly from
 	localStorage.clear();
 	assert.equal(localStorage.length, 0);
 
-	/* Reopen timeline editor from cookies alone: all 13 scenes & slides compose. */
+	/* Reopen timeline editor from cookies alone: all 15 scenes & slides compose. */
 	const tl2 = bootWindow({
 		url: "https://studio.test/free?layout=timeline&pipelinePage=timeline-pg_cookie_only-row-3",
 		localStorage,
@@ -468,15 +468,15 @@ test("Req 3: all timeline slides, scenes, and projectDetail compose cleanly from
 	});
 	t.after(() => tl2.dom.window.close());
 	for (let i=0;i<100 && !tl2.w.__TIMELINE_EDITOR_STATE__;i++) await new Promise(resolve=>setTimeout(resolve,10));
-	assert.equal(tl2.w.__TIMELINE_EDITOR_STATE__.scenes.length, 13, "timeline editor restored all 13 scenes from cookies");
-	assert.equal(tl2.w.__TIMELINE_EDITOR__.getSlides().length, 13, "timeline editor composed all 13 slides from cookies");
-	assert.equal(tl2.w.__TIMELINE_EDITOR__.getProjectDetail().sceneCount, 13);
+	assert.equal(tl2.w.__TIMELINE_EDITOR_STATE__.scenes.length, 15, "timeline editor restored all 15 scenes from cookies");
+	assert.equal(tl2.w.__TIMELINE_EDITOR__.getSlides().length, 15, "timeline editor composed all 15 slides from cookies");
+	assert.equal(tl2.w.__TIMELINE_EDITOR__.getProjectDetail().sceneCount, 15);
 	assert.equal(JSON.parse(localStorage.getItem("ytvs.timeline-edit-session.v1.timeline-pg_cookie_only-row-3")).ownerCount, 0);
 	tl2.w.dispatchEvent(new tl2.w.Event("pagehide"));
 	tl2.w.document.getElementById("timeline-back").click();
 	for (let i=0;i<100;i++) { const r=JSON.parse(localStorage.getItem("ytvs.timeline-edit-session.v1.timeline-pg_cookie_only-row-3") || "null"); if (r && !r.owner) break; await new Promise(resolve=>setTimeout(resolve,10)); }
 
-	/* Reopen Quick Batch table from cookies alone: all 13 slides, scenes, projectDetail, and enabled buttons restore! */
+	/* Reopen Quick Batch table from cookies alone: all 15 slides, scenes, projectDetail, and enabled buttons restore! */
 	const tableCookie = bootWindow({
 		url: "https://studio.test/free?layout=table&pipelinePage=pg_cookie_only",
 		localStorage,
@@ -486,8 +486,8 @@ test("Req 3: all timeline slides, scenes, and projectDetail compose cleanly from
 	t.after(() => tableCookie.dom.window.close());
 	const row3 = tableCookie.w.getBatchRow("3");
 	assert.ok(row3);
-	assert.equal(row3.slides.length, 13, "Quick Batch composed all 13 slides from cookies alone");
-	assert.equal(row3.projectDetail.sceneCount, 13);
+	assert.equal(row3.slides.length, 15, "Quick Batch composed all 15 slides from cookies alone");
+	assert.equal(row3.projectDetail.sceneCount, 15);
 	assert.equal(tableCookie.w.batchRowFinished(row3), true, "buttons stay enabled from cookie restore");
 	/* Session 331 (regenerate fix): a restored row waits for its media recovery to settle before Generate can start on it. */
 	await new Promise((resolve) => setTimeout(resolve, 20));

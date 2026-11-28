@@ -137,7 +137,7 @@ export const SCENE_COUNT_WORD_BRACKETS: readonly { maxWords: number; scenes: num
 export const SCENE_COUNT_MIN = SCENE_MEDIA_TOTAL;
 export const SCENE_COUNT_MAX = SCENE_MEDIA_TOTAL;
 
-/** Four fixed, evenly spaced zero-based video slots in the 12-scene plan. */
+/** Six fixed, evenly spaced zero-based video slots in the 14-scene plan. */
 export function videoScenePositions(total: number = SCENE_MEDIA_TOTAL): number[] {
 	if (total === SCENE_MEDIA_TOTAL) return PIXABAY_VIDEO_POSITIONS.slice();
 	const positions = [];
@@ -175,7 +175,7 @@ export function sceneCountForScript(_script: string): number {
 }
 
 /**
- * The largest scene total a request may name: the fixed 12-scene plan.
+ * The largest scene total a request may name: the fixed 14-scene plan.
  * Word count and duration are diagnostics only; the editor may not ask for a
  * smaller plan that would lose a required clip or photo.
  */
@@ -1506,8 +1506,8 @@ function selectPlannedScenesForSlots(
 
 /*
  * Plan concise Pixabay search terms in one text-model call per scene chunk.
- * Global slot types are enforced across chunks: exactly four stock video slots
- * and eight photo slots in the fixed 12-scene plan.
+ * Global slot types are enforced across chunks: exactly six stock video slots
+ * and eight photo slots in the fixed 14-scene plan.
  */
 /** Text-only planning: keywords retrieve real stock media; no generated art. */
 export function buildStockSearchInstruction(input: ImagePromptInput, total: number, slots: { scene: number; type: string }[]): string {
@@ -2017,7 +2017,7 @@ const rawIdea = typeof body.script === "string" && body.script.trim()
 	const requestedScenes = body.sceneTotal === undefined || body.sceneTotal === null
 		? sceneCeiling : Number(body.sceneTotal);
 	if (!Number.isInteger(requestedScenes) || requestedScenes !== sceneCeiling) {
-		return { error: "Scene total must be exactly " + sceneCeiling + " scenes: 4 videos and 8 photos" };
+		return { error: "Scene total must be exactly " + sceneCeiling + " scenes: " + SCENE_VIDEO_COUNT + " videos and " + SCENE_IMAGE_COUNT + " photos" };
 	}
 	const totalScenes = requestedScenes;
 	/*

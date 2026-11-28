@@ -523,3 +523,43 @@ test("templateScene captures individual scene style, transition, child text, gra
 	]);
 });
 
+
+test("Add to Video rechecks the live clip capacity after the render and refuses a gallery that filled meanwhile", async (t) => {
+	const h = harness(t, 14);
+	await h.api.upload(h.files(5));
+	const project = h.window.videoProjects[0];
+	/* 24 clips sit in the gallery, so the pre-render check passes. */
+	for (let index = 0; index < 24; index++) {
+		project.assets.push({ kind: "mp4", url: "blob:gallery-" + index, name: "gallery-" + index });
+	}
+	const originalCounts = h.window.videoCounts;
+	let countsCalls = 0;
+	h.window.videoCounts = (liveProject) => {
+		countsCalls += 1;
+		if (countsCalls === 2) {
+			/* Another operation (upload, automatic flow, a second Add) lands
+			 * the 25th clip while this render is in flight. */
+			liveProject.assets.push({ kind: "mp4", url: "blob:gallery-24", name: "gallery-24" });
+		}
+		return originalCounts(liveProject);
+	};
+	await h.api.addToVideo();
+	h.window.videoCounts = originalCounts;
+	assert.ok(countsCalls >= 2, "the capacity is re-read after the asynchronous render");
+	assert.match(h.alerts.join(" "), /at most 25 MP4 clips/);
+	assert.equal(project.assets.length, 25, "the composer's clip is not pushed past the cap");
+	assert.ok(
+		project.assets.every((asset) => !String(asset.name || "").startsWith("template-")),
+		"no composed clip landed in the gallery"
+	);
+	assert.ok(h.revoked.length >= 1, "the refused render's object URL is revoked instead of leaking");
+});
+
+test("Add to Video still lands the composed clip when the capacity is genuinely free", async (t) => {
+	const h = harness(t, 14);
+	await h.api.upload(h.files(5));
+	await h.api.addToVideo();
+	assert.deepEqual(h.alerts, []);
+	assert.equal(h.window.videoProjects[0].assets.length, 1);
+	assert.equal(h.window.videoProjects[0].assets[0].kind, "mp4");
+});

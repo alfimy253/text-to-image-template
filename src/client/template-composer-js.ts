@@ -41,7 +41,8 @@ export const TEMPLATE_COMPOSER_JS = `	// =======================================
 	// wrapped in a VideoFrame, encoded to H.264 and muxed
 	// in memory. The MP4 downloads to disk and can also be
 	// added to the accordion's Images / MP4s gallery as a
-	// normal MP4 asset (same 5-clip / 60-second caps apply).
+	// normal MP4 asset (same MAX_MP4_UPLOADS-clip / 60-second
+	// caps apply).
 	//
 	// Everything lives inside an IIFE so none of the
 	// composer's names (VARIATIONS, drawScene, layers, ...)
@@ -2261,7 +2262,7 @@ export const TEMPLATE_COMPOSER_JS = `	// =======================================
 		// window.__TIMELINE_TEMPLATE_CLIP__ (and only ever on
 		// layout=timeline), which makes this function hand the
 		// clip over instead of pushing it into the accordion:
-		// no 5-clip gallery cap, no hidden card, and the clip is
+		// no Video N gallery cap, no hidden card, and the clip is
 		// appended at the right-most end of the Scene Media layer.
 		// With no sink registered — the editor layout — every
 		// line below behaves exactly as it always did.
@@ -2290,6 +2291,34 @@ export const TEMPLATE_COMPOSER_JS = `	// =======================================
 		 */
 		function timelineClipTarget(n) {
 			return timelineClipSink() ? "Video" : "Video " + safeModalVideoNumber();
+		}
+
+		/*
+		 * Session-race cleanup: an Add that cannot land (gallery full, target
+		 * video gone, unreadable or over-long clip) must not leave the render's
+		 * object URL and probe <video> alive. The URL is only revoked when no
+		 * gallery asset references it - the same ownership rule the next
+		 * export's previousUrl cleanup applies - because a landed clip keeps
+		 * its URL for the card and the final render.
+		 */
+		function releaseRenderedTemplateClip(renderedVideo, probed) {
+			if (probed) {
+				try {
+					probed.pause();
+					probed.removeAttribute("src");
+					probed.load();
+				} catch (detachError) { }
+			}
+			if (renderedVideo && renderedVideo.url) {
+				const inUse = Array.isArray(videoProjects) && videoProjects.some(function (project) {
+					return project && Array.isArray(project.assets) &&
+						project.assets.some(function (asset) { return asset && asset.url === renderedVideo.url; });
+				});
+				if (!inUse) {
+					try { URL.revokeObjectURL(renderedVideo.url); } catch (revokeError) { }
+					if (lastVideo === renderedVideo) lastVideo = null;
+				}
+			}
 		}
 
 		/*
@@ -2456,6 +2485,7 @@ export const TEMPLATE_COMPOSER_JS = `	// =======================================
 				addBtn.disabled = false;
 				exportBtn.disabled = false;
 				statusEl.textContent = "MP4 ready";
+				releaseRenderedTemplateClip(renderedVideo, null);
 				alert(
 					"The composed file could not be read as an MP4 clip."
 				);
@@ -2474,6 +2504,7 @@ export const TEMPLATE_COMPOSER_JS = `	// =======================================
 				addBtn.disabled = false;
 				exportBtn.disabled = false;
 				statusEl.textContent = "MP4 ready";
+				releaseRenderedTemplateClip(renderedVideo, probed);
 				alert(
 					"The composed file is " +
 					tplFormatSeconds(clipDuration) +
@@ -2504,10 +2535,36 @@ export const TEMPLATE_COMPOSER_JS = `	// =======================================
 				return;
 			}
 
-			project = videoProjects[n - 1] || project;
+			/*
+			 * The capacity check at the top of this function ran before the
+			 * render and the probe - both asynchronous. Another operation
+			 * (an upload, an automatic media flow, a second composer add)
+			 * can have filled the gallery or renumbered the accordion in
+			 * that window, so the live project and its clip count are
+			 * re-read here, immediately before the push. A stale captured
+			 * project is not used: inserting into a removed accordion
+			 * would paint a card with no gallery.
+			 */
+			project = videoProjects[n - 1] || null;
 			if (!project) {
 				addBtn.disabled = false;
 				exportBtn.disabled = false;
+				statusEl.textContent = "MP4 ready";
+				releaseRenderedTemplateClip(renderedVideo, probed);
+				return;
+			}
+			const liveCounts = videoCounts(project);
+			if (liveCounts.clips >= MAX_MP4_UPLOADS) {
+				addBtn.disabled = false;
+				exportBtn.disabled = false;
+				statusEl.textContent = "MP4 ready";
+				releaseRenderedTemplateClip(renderedVideo, probed);
+				alert(
+					"Video " + n +
+					": you can add at most " +
+					MAX_MP4_UPLOADS +
+					" MP4 clips."
+				);
 				return;
 			}
 

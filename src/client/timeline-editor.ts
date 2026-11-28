@@ -27,6 +27,15 @@ export const TIMELINE_EDITOR_JS = `
 		var MAX_VISUAL_TRACKS = 4;
 		var MAX_MEDIA_FILES = 100;
 		var MAX_GIF_FILE_BYTES = 30 * 1024 * 1024;
+		/*
+		 * FINAL MEDIA CAP: a blank timeline scaffolds the same scene count the
+		 * automatic plan uses. The studio bundle exports it as
+		 * window.__AUTO_MEDIA_TOTAL (next to the other shared caps); the
+		 * literal 14 keeps a standalone timeline page on the same plan when the
+		 * studio bundle has not exported it. Saved projects always keep their
+		 * own scene list, so only a brand-new timeline sees this default.
+		 */
+		var DEFAULT_SCENE_COUNT = Math.max(1, Math.floor(Number(window.__AUTO_MEDIA_TOTAL) || 0)) || 14;
 
 		function isGifAssetMeta(blob, meta) {
 			var type = String((meta && meta.type) || (blob && blob.type) || "").toLowerCase();
@@ -1207,10 +1216,10 @@ export const TIMELINE_EDITOR_JS = `
 			var duration = number(transition && transition.timelineState && transition.timelineState.durationSec, 60);
 			var scenes = [];
 			var mediaItems = [];
-			var span = Math.max(0.25, duration / 12);
+			var span = Math.max(0.25, duration / DEFAULT_SCENE_COUNT);
 			var videoStyle = "Cinematic Film";
 			var styleEffects = styleEffectsFor(videoStyle);
-			for (var i = 0; i < 12; i++) {
+			for (var i = 0; i < DEFAULT_SCENE_COUNT; i++) {
 				var sceneId = "scene-" + (i + 1);
 				var start = i * span;
 				scenes.push({ id: sceneId, index: i, name: "Scene " + (i + 1), startSec: start, durationSec: span, mediaType: "image", mediaAssetId: "", mediaName: "", mediaSource: "pending", prompt: "", effects: styleEffects.slice(), videoStyle: videoStyle, elements: [] });

@@ -31,7 +31,7 @@ function fixture(t, options = {}) {
 			if (options.error) return new Response('secret provider diagnostic', { status: options.error, headers: { 'X-RateLimit-Reset': '60' } });
 			if (url.pathname.includes('videos')) return Response.json({ totalHits: 4, hits: [7,8,9,10].map(id => ({ id, pageURL: 'https://pixabay.com/videos/id-' + id + '/', user: 'Artist', duration: options.duration || 12, videos: { small: { url: 'https://cdn.pixabay.com/video/' + id + '.mp4', thumbnail: 'https://cdn.pixabay.com/video/' + id + '.jpg', width: 1280, height: 720, size: 1024 } } })) });
 			const id = Number(url.searchParams.get('id'));
-			return Response.json({ totalHits: options.empty ? 0 : 100, hits: options.empty ? [] : id ? [photo(id)] : Array.from({ length: 12 }, (_, i) => photo(i + 1)) });
+			return Response.json({ totalHits: options.empty ? 0 : 100, hits: options.empty ? [] : id ? [photo(id)] : Array.from({ length: 14 }, (_, i) => photo(i + 1)) });
 		}
 		if (options.redirect) return new Response(null, { status: 302, headers: { Location: 'https://evil.test/private' } });
 		if (url.pathname.endsWith('.mp4')) return new Response(Uint8Array.from([0,0,0,24,102,116,121,112,105,115,111,109]), { headers: { 'Content-Type': 'video/mp4' } });
@@ -41,10 +41,10 @@ function fixture(t, options = {}) {
 	return calls;
 }
 
-test('Pixabay requests twelve upstream results and exposes eight first-page photos', async t => {
-	const calls = fixture(t); const result = await searchPixabay(env(), { q: 'yellow flowers & sun', per_page: 12 });
+test('Pixabay requests fourteen upstream results and exposes eight first-page photos', async t => {
+	const calls = fixture(t); const result = await searchPixabay(env(), { q: 'yellow flowers & sun', per_page: 14 });
 	assert.equal(result.hits.length, 8); assert.equal(result.per_page, 8); assert.equal(result.page, 1); assert.equal(result.provider, 'pixabay');
-	assert.equal(calls[0].url.searchParams.get('per_page'), '12');
+	assert.equal(calls[0].url.searchParams.get('per_page'), '14');
 	assert.equal(calls[0].url.searchParams.get('q'), 'yellow flowers & sun');
 	assert.equal(calls[0].url.searchParams.get('image_type'), 'photo');
 	assert.equal(calls[0].url.searchParams.get('safesearch'), 'true');
@@ -63,13 +63,13 @@ test('identical concurrent/repeated searches share one 24-hour cached request', 
 });
 /*
  * FINAL MEDIA CAP — word count and duration are diagnostics only. Every
- * automatic video plans the same 12 scenes (4 clips + 8 photos).
+ * automatic video plans the same 14 scenes (6 clips + 8 photos).
  */
 const longScript = (words = 400) => Array.from({ length: words }, (_, i) => 'word' + i).join(' ') + '.';
-test('the scene count is fixed at 12 for every script length on the server', () => {
-	assert.deepEqual(SCENE_COUNT_WORD_BRACKETS.map((b) => [b.maxWords, b.scenes]), [[Number.MAX_SAFE_INTEGER, 12]]);
+test('the scene count is fixed at 14 for every script length on the server', () => {
+	assert.deepEqual(SCENE_COUNT_WORD_BRACKETS.map((b) => [b.maxWords, b.scenes]), [[Number.MAX_SAFE_INTEGER, 14]]);
 	const script = (words) => Array.from({ length: words }, (_, i) => 'word' + i).join(' ') + '.';
-	const cases = [[0, 12], [5, 12], [129, 12], [130, 12], [131, 12], [239, 12], [240, 12], [241, 12], [499, 12], [500, 12], [501, 12], [1200, 12]];
+	const cases = [[0, 14], [5, 14], [129, 14], [130, 14], [131, 14], [239, 14], [240, 14], [241, 14], [499, 14], [500, 14], [501, 14], [1200, 14]];
 	for (const [words, scenes] of cases) {
 		const text = script(words);
 		assert.equal(countScriptWords(text), words, 'word count for ' + words);
@@ -77,14 +77,14 @@ test('the scene count is fixed at 12 for every script length on the server', () 
 		assert.equal(sceneCountCeiling(text, 1), scenes, 'a one-minute video never lowers the word-count total');
 		assert.equal(sceneCountCeiling(text, 6), scenes, 'a six-minute video never raises the word-count total');
 	}
-	assert.equal(SCENE_COUNT_MAX, 12);
+	assert.equal(SCENE_COUNT_MAX, 14);
 	/* Cue numbers, WEBVTT markers and timestamps are not narration words. */
 	const srt = '1\n00:00:01,000 --> 00:00:03,000\nHello there friend\n\n2\n00:00:04,000 --> 00:00:06,000\nGood bye';
 	assert.equal(countScriptWords(srt), 5);
-	assert.equal(sceneCountForScript(srt), 12);
+	assert.equal(sceneCountForScript(srt), 14);
 });
 
-test('the planner plans a fixed 12-scene total and validates an explicit sceneTotal', async () => {
+test('the planner plans a fixed 14-scene total and validates an explicit sceneTotal', async () => {
 	const planner = (seen) => ({ AI: { run: async (_m, input) => {
 		const slots = JSON.parse(input.prompt.match(/Requested slots of \d+ total: ([^\n]+)/)[1]);
 		seen.push(slots);
@@ -101,11 +101,11 @@ test('the planner plans a fixed 12-scene total and validates an explicit sceneTo
 		);
 		assert.equal(response.status, 200);
 		const body = await response.json();
-		assert.equal(body.expectedCount, 12);
-		assert.equal(body.prompts.length, 12);
-		assert.deepEqual(seen[0].map((s) => s.scene), Array.from({ length: 12 }, (_, i) => i));
-		assert.equal(seen[0].filter((s) => s.type === 'video').length, 4);
-		assert.deepEqual(seen[0].filter((s) => s.type === 'video').map((s) => s.scene), [1, 4, 7, 10]);
+		assert.equal(body.expectedCount, 14);
+		assert.equal(body.prompts.length, 14);
+		assert.deepEqual(seen[0].map((s) => s.scene), Array.from({ length: 14 }, (_, i) => i));
+		assert.equal(seen[0].filter((s) => s.type === 'video').length, 6);
+		assert.deepEqual(seen[0].filter((s) => s.type === 'video').map((s) => s.scene), [1, 3, 5, 8, 10, 13]);
 	}
 
 	/* Smaller or larger totals are rejected: the fixed plan never loses a clip or photo. */
@@ -116,15 +116,15 @@ test('the planner plans a fixed 12-scene total and validates an explicit sceneTo
 		'text-planner'
 	);
 	assert.equal(small.status, 400);
-	assert.match((await small.json()).error, /exactly 12 scenes/);
+	assert.match((await small.json()).error, /exactly 14 scenes/);
 
 	const exact = await handleGenerateImagePrompts(
-		post('/api/image-prompts', { topic: 'gardening', script: words(400), minutes: 1, sceneTotal: 12 }),
+		post('/api/image-prompts', { topic: 'gardening', script: words(400), minutes: 1, sceneTotal: 14 }),
 		planner([]),
 		'text-planner'
 	);
 	assert.equal(exact.status, 200);
-	assert.equal((await exact.json()).expectedCount, 12);
+	assert.equal((await exact.json()).expectedCount, 14);
 
 	const tooBig = await handleGenerateImagePrompts(
 		post('/api/image-prompts', { topic: 'gardening', script: words(90), minutes: 1, sceneTotal: 10 }),
@@ -132,7 +132,7 @@ test('the planner plans a fixed 12-scene total and validates an explicit sceneTo
 		'text-planner'
 	);
 	assert.equal(tooBig.status, 400);
-	assert.match((await tooBig.json()).error, /exactly 12 scenes/);
+	assert.match((await tooBig.json()).error, /exactly 14 scenes/);
 });
 
 test('a whole-video plan of the wrong length is mapped onto the fixed 12 requested slots', async () => {
@@ -190,7 +190,7 @@ test('#275 the planner instruction asks for 1-3 word search terms and reuses the
 	assert.ok(!/2-5 simple search keywords/.test(prompt), 'the old 2-5 art-prompt wording is gone');
 	assert.match(prompt, /neighborhood vegetable garden/);
 	for (const keyword of ['garden', 'compost', 'harvest', 'seeds']) assert.match(prompt, new RegExp(keyword));
-	assert.match(prompt, /COMPLETE video is EXACTLY 12 scenes for EVERY script length/);
+	assert.match(prompt, /COMPLETE video is EXACTLY 14 scenes for EVERY script length/);
 	/* Six-word prose is an image prompt, not a search term: a reply made only of those is rejected. */
 	await assert.rejects(
 		generateImagePrompts({ AI: { run: async () => ({ response: JSON.stringify({ scenes: [
@@ -218,7 +218,7 @@ test('#275 the planner instruction asks for 1-3 word search terms and reuses the
 	);
 });
 
-test('LLM scene planner reads the entire script and assigns exactly four stock video scenes', async () => {
+test('LLM scene planner reads the entire script and assigns exactly six stock video scenes', async () => {
 	const instructions = [];
 	const planner = { AI: { run: async (model, input) => {
 		assert.equal(model, 'text-planner'); instructions.push(input.prompt);
@@ -229,10 +229,10 @@ test('LLM scene planner reads the entire script and assigns exactly four stock v
 	const input = { topic: 'yellow flowers', script, minutes: 1, style: 'Cinematic Film' };
 	const tokens = await generateImagePrompts(planner, 'text-planner', input);
 	const scenes = tokens.map(token => JSON.parse(token.slice(8)));
-	assert.equal(scenes.length, 12); assert.equal(scenes.filter(s => s.type === 'video').length, 4);
-	assert.deepEqual(scenes.filter(s => s.type === 'video').map(s => s.scene), [1,4,7,10]);
+	assert.equal(scenes.length, 14); assert.equal(scenes.filter(s => s.type === 'video').length, 6);
+	assert.deepEqual(scenes.filter(s => s.type === 'video').map(s => s.scene), [1,3,5,8,10,13]);
 	assert.ok(instructions[0].includes(script)); assert.match(instructions[0], /general idea of the entire script/);
-	assert.match(instructions[0], /exactly FOUR Pixabay VIDEO/);
+	assert.match(instructions[0], /exactly SIX Pixabay VIDEO/);
 	const partial = await generateImagePrompts(planner, 'text-planner', { ...input, batch: { offset: 9, count: 3 } });
 	assert.deepEqual(partial, tokens.slice(9,12));
 	const response = await handleGenerateImagePrompts(post('/api/image-prompts', { ...input, scriptIdea: 'not the script' }), planner, 'text-planner');
@@ -334,8 +334,8 @@ test('no-result binary images are permanent failures, not retry storms', async t
 	assert.equal(calls.length, 1);
 });
 
-test('scene planner enforces four videos across all durations and across batch boundaries', async () => {
-	for (const [minutes,total] of [[1,12],[3,12],[6,12]]) {
+test('scene planner enforces six videos across all durations and across batch boundaries', async () => {
+	for (const [minutes,total] of [[1,14],[3,14],[6,14]]) {
 		const calls = [];
 		const planner = { AI: { async run(model, input) {
 			calls.push(input.prompt);
@@ -347,7 +347,7 @@ test('scene planner enforces four videos across all durations and across batch b
 			topic:'forest community', script:'Beginning. THE WHOLE MIDDLE IDEA. Conclusion.', minutes,
 			batch:{offset,count:Math.min(3,total-offset),previous:tokens.slice(-4)}
 		}));
-		assert.equal(tokens.map(s => JSON.parse(s.slice(8))).filter(s => s.type === 'video').length,4);
+		assert.equal(tokens.map(s => JSON.parse(s.slice(8))).filter(s => s.type === 'video').length,6);
 		assert.ok(calls.every(prompt => prompt.includes('THE WHOLE MIDDLE IDEA')));
 	}
 });
@@ -429,7 +429,7 @@ test('planner reports an empty reply distinctly and keeps rejecting prose-only a
 });
 test('a reply planning the whole video is sliced to the requested chunk slots', async () => {
 	const entry = (type, keywords) => ({ type, keywords });
-	const full = Array.from({ length: 12 }, (_, scene) => entry([1, 4, 7, 10].includes(scene) ? 'video' : 'image', 'forest scene ' + scene));
+	const full = Array.from({ length: 14 }, (_, scene) => entry([1, 3, 5, 8, 10, 13].includes(scene) ? 'video' : 'image', 'forest scene ' + scene));
 	const planner = { AI: { run: async () => ({ response: JSON.stringify({ scenes: full }) }) } };
 	const tokens = await generateImagePrompts(planner, 'text', {
 		topic: 'forest', script: longScript(400), minutes: 1,
@@ -546,8 +546,8 @@ test('planner prevents false wrong-scene-count failures across real 8B reply sha
 		valid3.map((s) => JSON.stringify(s)).join('\n'),
 		JSON.stringify({ scene_0: valid3[0], scene_1: valid3[1], scene_2: valid3[2] }),
 		"{'scenes':[{'type':'Photo','keywords':['sunny','community','garden']},{'type':'VIDEO','keywords':'neighbors planting vegetables'},{'type':'image','keywords':'rich compost soil'}]}",
-		/* Over-generation: model appended the second global video slot (scene 4) to chunk 0 (4 entries instead of 3). */
-		JSON.stringify({ scenes: [...valid3, { scene: 4, type: 'video', keywords: 'harvesting fresh produce' }] }),
+		/* Over-generation: model appended the second global video slot (scene 3) to chunk 0 (4 entries instead of 3). */
+		JSON.stringify({ scenes: [...valid3, { scene: 3, type: 'video', keywords: 'harvesting fresh produce' }] }),
 		JSON.stringify([
 			{ type: 'image', keywords: 'sunny community garden' },
 			{ type: 'video', keywords: 'neighbors planting vegetables' },
@@ -592,20 +592,20 @@ test('planner prevents false wrong-scene-count failures across real 8B reply sha
 		}
 	}, 'text', { ...baseInput, batch: { offset: 3, count: 3, previous: chatTokens } });
 	assert.deepEqual(chunk1Tokens.map((t) => JSON.parse(t.slice(8)).scene), [3, 4, 5]);
-	assert.deepEqual(chunk1Tokens.map((t) => JSON.parse(t.slice(8)).type), ['image', 'video', 'image']);
+	assert.deepEqual(chunk1Tokens.map((t) => JSON.parse(t.slice(8)).type), ['video', 'image', 'video']);
 
-	/* 4. An over-generated whole-video plan (13 entries instead of 12) slices cleanly when offset..offset+count matches slot types. */
-	const thirteenScenes = Array.from({ length: 13 }, (_, s) => ({
-		type: [1, 4, 7, 10].includes(s) ? 'video' : 'image',
+	/* 4. An over-generated whole-video plan (15 entries instead of 14) slices cleanly when offset..offset+count matches slot types. */
+	const fifteenScenes = Array.from({ length: 15 }, (_, s) => ({
+		type: [1, 3, 5, 8, 10, 13].includes(s) ? 'video' : 'image',
 		keywords: 'garden scene ' + s
 	}));
-	const slicedFromEleven = await generateImagePrompts(
-		{ AI: { run: async () => ({ response: JSON.stringify({ scenes: thirteenScenes }) }) } },
+	const slicedFromFifteen = await generateImagePrompts(
+		{ AI: { run: async () => ({ response: JSON.stringify({ scenes: fifteenScenes }) }) } },
 		'text',
 		{ ...baseInput, batch: { offset: 6, count: 3 } }
 	);
-	assert.deepEqual(slicedFromEleven.map((t) => JSON.parse(t.slice(8)).scene), [6, 7, 8]);
-	assert.deepEqual(slicedFromEleven.map((t) => JSON.parse(t.slice(8)).type), ['image', 'video', 'image']);
+	assert.deepEqual(slicedFromFifteen.map((t) => JSON.parse(t.slice(8)).scene), [6, 7, 8]);
+	assert.deepEqual(slicedFromFifteen.map((t) => JSON.parse(t.slice(8)).type), ['image', 'image', 'video']);
 
 	/* 5. Single-slot final chunk (offset 9, count 1) accepts an unwrapped single scene object. */
 	const tailTokens = await generateImagePrompts(
@@ -618,7 +618,7 @@ test('planner prevents false wrong-scene-count failures across real 8B reply sha
 		q: 'smiling community harvest',
 		type: 'image',
 		page: 1,
-		index: 6,
+		index: 5,
 		scene: 9
 	});
 });
@@ -632,9 +632,9 @@ test('planner prompt unwraps previous pixabay tokens, anchors slot skeleton afte
 				return {
 					response: JSON.stringify({
 						scenes: [
-							{ type: 'image', keywords: 'garden soil' },
+							{ type: 'video', keywords: 'garden soil' },
 							{ type: 'image', keywords: 'green sprouts' },
-							{ type: 'image', keywords: 'sunny greenhouse' }
+							{ type: 'video', keywords: 'sunny greenhouse' }
 						]
 					})
 				};
@@ -743,16 +743,16 @@ test('binary provider failures log upstream diagnostics with a request ID and ke
 test('image searches expose exactly eight photos and never more even from cache', async t => {
  const calls = fixture(t), e = env();
  const first = await searchPixabay(e, {q:'eight photo search', type:'image', per_page:8});
- const second = await searchPixabay(e, {q:'eight photo search', type:'image', per_page:12});
+ const second = await searchPixabay(e, {q:'eight photo search', type:'image', per_page:14});
  assert.deepEqual(first.hits.map(h => h.id), [1,2,3,4,5,6,7,8]);
  assert.deepEqual(second, first);
  assert.equal(calls.length, 1);
  assert.equal(calls[0].url.searchParams.get('page'), '1');
- assert.equal(calls[0].url.searchParams.get('per_page'), '12');
+ assert.equal(calls[0].url.searchParams.get('per_page'), '14');
 });
 test('scene selections stay on the first page, including old scene tokens', async t => {
  const calls = fixture(t), e = env();
- assert.deepEqual(JSON.parse(sceneSearchToken('flowers', 9).slice(8)), {q:'flowers',type:'image',page:1,index:6,scene:9});
+ assert.deepEqual(JSON.parse(sceneSearchToken('flowers', 9).slice(8)), {q:'flowers',type:'image',page:1,index:5,scene:9});
  await runImageModel(e, 'pixabay:' + JSON.stringify({q:'legacy flowers', page:4, index:2, type:'image'}));
  const search = calls.find(c => c.url.pathname === '/api/');
  assert.equal(search.url.searchParams.get('page'), '1');

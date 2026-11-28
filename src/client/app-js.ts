@@ -2654,6 +2654,10 @@ ${PIPELINE_MANAGEMENT_STORE_JS}
 	const AUTO_MEDIA_TOTAL = 14;
 	const AUTO_VIDEO_SCENES = 6;
 	const AUTO_IMAGE_SCENES = 8;
+
+	/* Shared with the timeline-editor bundle (its default scene count). */
+	window.__AUTO_MEDIA_TOTAL =
+		AUTO_MEDIA_TOTAL;
 	const MEDIA_ITEM_MAX_RETRIES = 7;
 	const MEDIA_ITEM_TOTAL_ATTEMPTS = MEDIA_ITEM_MAX_RETRIES + 1;
 	const MEDIA_ITEM_RETRY_BACKOFF_MS = 40000;
@@ -18075,9 +18079,46 @@ ${PIPELINE_MANAGEMENT_STORE_JS}
 
 		if (
 			asset.kind !==
-				"mp4" &&
+			"mp4" &&
 			asset.url
 		) {
+
+			releaseStudioObjectUrl(
+				asset.url
+			);
+
+		}
+
+		/*
+		 * MP4 clips keep their object URL alive through the card's
+		 * preview <video> AND the probe element the renderer used,
+		 * so removing the card used to leak the blob behind the
+		 * URL for the whole session. The URL is now released with
+		 * the clip - but only once no other video's asset still
+		 * references it (a hand-off can share one URL between two
+		 * consumers), and only after the probe element has been
+		 * paused and detached exactly like the planning-rerun
+		 * teardown, so the decoder drops its reference first.
+		 */
+		if (
+			asset.kind ===
+			"mp4" &&
+			asset.url &&
+			!videoProjects.some(
+				function (other) {
+					return other && other !== project && Array.isArray(other.assets) &&
+						other.assets.some(function (a) { return a && a.url === asset.url; });
+				}
+			)
+		) {
+
+			if (asset.videoEl) {
+				try {
+					asset.videoEl.pause();
+					asset.videoEl.removeAttribute("src");
+					asset.videoEl.load();
+				} catch (teardownError) { }
+			}
 
 			releaseStudioObjectUrl(
 				asset.url
@@ -25573,6 +25614,20 @@ async function retryImagePromptFlow(n) {
 				 */
 				let blob = null;
 				let hit = null;
+				/*
+				 * The browser credit for this scene stays open past the
+				 * download: it is settled on the GALLERY verdict, so a full
+				 * gallery, a cancelled flow or a failed MP4 probe refunds
+				 * the unit instead of charging for media the user never
+				 * received (the Worker fallback charges its own unit).
+				 */
+				let directClaim = null;
+				const settleDirectClaim = async function (delivered) {
+					if (!directClaim) return;
+					const pending = directClaim;
+					directClaim = null;
+					try { await direct.settle(pending.claimId, delivered); } catch (_) {}
+				};
 				const direct = typeof studioPixabayDirect !== "undefined" ? studioPixabayDirect : null;
 				if (direct && await direct.enabled()) {
 					let claim = null;
@@ -25582,6 +25637,7 @@ async function retryImagePromptFlow(n) {
 						console.warn("[pixabay-retry] browser credit claim unavailable; using the same-origin path", { scene: i, error: String(claimError && claimError.message || claimError).slice(0, 300) });
 					}
 					if (claim) {
+						directClaim = claim;
 						try {
 							const scene = await direct.scene(project.imagePrompts[i], {}, controller ? { signal: controller.signal } : null);
 							if (!scene || !scene.blob || !scene.blob.size) throw new Error("Empty Pixabay scene");
@@ -25590,10 +25646,12 @@ async function retryImagePromptFlow(n) {
 							blob.stockSource = scene.source || { provider: "pixabay", id: hit && hit.id, pageURL: hit && hit.pageURL || "", user: hit && hit.user || "", type: selection.type, duration: hit && hit.duration || 0 };
 							console.info("[pixabay-retry] scene.direct", { scene: i, id: hit && hit.id, type: selection.type, bytes: blob.size });
 						} catch (directError) {
-							if (directError && directError.name === "AbortError") throw directError;
+							if (directError && directError.name === "AbortError") { await settleDirectClaim(0); throw directError; }
 							console.warn("[pixabay-retry] browser Pixabay fetch fell back", { scene: i, status: Number(directError && directError.status) || 0, kind: directError && directError.kind || "", error: String(directError && directError.message || directError).slice(0, 300) });
-						} finally {
-							try { await direct.settle(claim.claimId, blob ? 1 : 0); } catch (_) {}
+						}
+						if (!blob) {
+							/* The download failed: refund now, the same-origin fallback meters itself. */
+							await settleDirectClaim(0);
 						}
 					}
 				}
@@ -25648,12 +25706,19 @@ async function retryImagePromptFlow(n) {
 					console.info("[pixabay-retry] scene.downloaded", { scene: i, id: hit.id, type: selection.type, mime: blob.type, bytes: blob.size });
 					blob.stockSource = { provider: "pixabay", id: hit.id, pageURL: hit.pageURL || "", user: hit.user || "", type: selection.type, duration: hit.duration || 0 };
 				}
-				if (stale()) break sceneLoop;
+				if (stale()) { await settleDirectClaim(0); break sceneLoop; }
 				const at = liveIndex();
-				if (at <= 0) break sceneLoop;
-				if (!await insertStockScene(at, blob, flowId, i, stale)) {
-					if (stale() || project._deleted || liveIndex() <= 0) break sceneLoop;
-					throw new Error(project._lastMediaError || "Could not add the downloaded asset to the gallery");
+				if (at <= 0) { await settleDirectClaim(0); break sceneLoop; }
+				let sceneInserted = false;
+				try {
+					sceneInserted = await insertStockScene(at, blob, flowId, i, stale);
+					if (!sceneInserted) {
+						if (stale() || project._deleted || liveIndex() <= 0) break sceneLoop;
+						throw new Error(project._lastMediaError || "Could not add the downloaded asset to the gallery");
+					}
+				} finally {
+					/* The browser claim settles on the gallery verdict: kept when the scene landed, refunded when it did not. */
+					await settleDirectClaim(sceneInserted ? 1 : 0);
 				}
 				imported++;
 				/* Add to the scenes already in the gallery, never reset the count. */
